@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ঢাকা রিকশা চালক</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#071923;color:#f7fafc;font-family:system-ui,sans-serif}
+.app{width:min(100%,520px);margin:auto;padding:12px;text-align:center}
+h1{font-size:25px;margin:6px 0 2px}.sub{font-size:13px;color:#bfd0d9;margin:0 0 10px}
+.hud{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:9px 0}
+.stat{background:#153242;border:1px solid #315365;border-radius:12px;padding:8px 4px;font-size:12px;color:#c8d9e2}
+.stat b{display:block;color:#fff;font-size:18px;margin-top:2px}
+canvas{display:block;width:100%;max-width:440px;aspect-ratio:3/5;margin:auto;border:2px solid #6b8794;border-radius:16px;background:#9ac7d6;touch-action:none;box-shadow:0 12px 30px #0008}
+.panel{background:#142d3b;border:1px solid #315365;border-radius:14px;padding:10px;margin:10px 0}
+.actions{display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin:10px 0}
+button{border:0;border-radius:12px;padding:12px 18px;font:700 16px system-ui;color:#fff;background:#1769aa;min-width:90px}
+button.go{background:#139765;min-width:155px}button:active{transform:scale(.97)}
+.tip{font-size:12px;color:#c4d3db;line-height:1.5;margin:8px}
+</style></head><body><main class="app">
+<h1>🛺 ঢাকা রিকশা চালক</h1><p class="sub">যাত্রী তোলো, গন্তব্যে পৌঁছে দাও, ভাড়া আয় করো!</p>
+<div class="hud">
+<div class="stat">💵 আয়<b id="money">৳০</b></div>
+<div class="stat">👤 যাত্রী<b id="passengers">০</b></div>
+<div class="stat">📍 এলাকা<b id="area">মতিঝিল</b></div>
+</div>
+<canvas id="game" width="390" height="650"></canvas>
+<div class="panel"><div id="message">গেম শুরু করো। রাস্তার যাত্রীকে কাছে গিয়ে যাত্রী তোলো!</div></div>
+<div class="actions"><button class="go" id="start">রিকশা চালু করো</button></div>
+<div class="actions"><button id="left">⬅️ বামে</button><button id="brake">🛑 ব্রেক</button><button id="right">ডানে ➡️</button></div>
+<p class="tip">কন্ট্রোল: বাম/ডান বোতাম চেপে রিকশা চালাও। যাত্রীর কাছে গেলে যাত্রী তোলো, গন্তব্যে পৌঁছালে ভাড়া পাবে। কম্পিউটারে ← → কী ব্যবহার করো।</p>
+</main>
+<script>
+const c=document.getElementById('game'),g=c.getContext('2d'),$=id=>document.getElementById(id);
+const areas=['মতিঝিল','শাহবাগ','ধানমন্ডি','গুলশান','বনানী','মিরপুর','উত্তরা','পুরান ঢাকা','হাতিরঝিল','আগারগাঁও'];
+let areaIndex=0,money=0,done=0,playing=false,frame=0,keys={l:false,r:false,b:false};
+let rick={x:174,y:500},people=[],destination=null,trip=null,roadOffset=0;
+const rand=(a,b)=>a+Math.random()*(b-a);
+function rounded(x,y,w,h,r,col){g.fillStyle=col;g.beginPath();g.roundRect(x,y,w,h,r);g.fill()}
+function tree(x,y){g.fillStyle='#72533b';g.fillRect(x-3,y+10,6,20);g.fillStyle='#27834e';g.beginPath();g.arc(x,y,15,0,7);g.fill();g.fillStyle='#55a866';g.beginPath();g.arc(x-5,y-5,8,0,7);g.fill()}
+function building(x,y,w,h,col,sign){g.fillStyle=col;g.fillRect(x,y,w,h);for(let yy=y+10;yy<y+h-7;yy+=17)for(let xx=x+7;xx<x+w-6;xx+=13){g.fillStyle='#c9e7e9';g.globalAlpha=.72;g.fillRect(xx,yy,6,8);g.globalAlpha=1}if(sign){g.fillStyle='#fff2c4';g.fillRect(x+3,y+h-20,w-6,14);g.fillStyle='#24404b';g.font='bold 8px sans-serif';g.fillText(sign,x+6,y+h-10)}}
+function drawRickshaw(x,y){
+g.save();g.translate(x,y);
+g.shadowColor='#0007';g.shadowBlur=7;g.shadowOffsetY=4;
+g.fillStyle='#171d20';g.beginPath();g.arc(9,57,9,0,7);g.arc(33,57,9,0,7);g.fill();g.shadowBlur=0;g.shadowOffsetY=0;
+g.strokeStyle='#b7c6cb';g.lineWidth=3;g.beginPath();g.moveTo(9,57);g.lineTo(21,34);g.lineTo(33,57);g.moveTo(21,34);g.lineTo(21,57);g.stroke();
+rounded(3,14,37,30,8,'#e9b52d');rounded(7,5,29,24,8,'#dc3343');
+g.fillStyle='#f9d76b';g.beginPath();g.moveTo(3,14);g.quadraticCurveTo(20,-10,40,14);g.closePath();g.fill();
+g.fillStyle='#214e67';g.fillRect(8,17,27,11);g.fillStyle='#fff';g.fillRect(10,19,23,2);
+g.fillStyle='#1b7c59';g.fillRect(5,31,33,8);g.fillStyle='#fff1b5';g.fillRect(7,42,29,4);
+g.restore();
+}
+function drawPerson(x,y,color='#3c6fc4'){
+g.fillStyle='#222';g.beginPath();g.arc(x,y-14,7,0,7);g.fill();g.fillStyle=color;g.fillRect(x-7,y-7,14,20);g.fillStyle='#222';g.fillRect(x-7,y+13,5,11);g.fillRect(x+2,y+13,5,11);
+}
+function background(){
+let dusk=(Math.sin(frame/550)+1)/2;let sky=`rgb(${Math.round(139+35*dusk)},${Math.round(194-30*dusk)},${Math.round(211-45*dusk)})`;g.fillStyle=sky;g.fillRect(0,0,390,650);
+let palette=['#647e8b','#8a9ca1','#59717c','#a8b5b5'];
+for(let i=0;i<9;i++){let x=i*47-4,h=95+(i*31%105);building(x,255-h,39,h,palette[(i+areaIndex)%4],i===2?areas[areaIndex].toUpperCase():null)}
+// sidewalks, shops and greenery
+g.fillStyle='#b8b9a8';g.fillRect(0,250,390,400);g.fillStyle='#4b5154';g.fillRect(43,250,304,400);
+for(let i=0;i<7;i++){let yy=270+i*62-(roadOffset%62);tree(18,yy);tree(371,yy)}
+g.fillStyle='#e9e2c8';g.fillRect(43,250,5,400);g.fillRect(342,250,5,400);
+g.strokeStyle='#eee6c8';g.lineWidth=3;g.setLineDash([24,24]);g.lineDashOffset=-roadOffset;g.beginPath();g.moveTo(195,250);g.lineTo(195,650);g.stroke();g.setLineDash([]);
+for(let i=0;i<5;i++){let yy=290+i*100-(roadOffset%100);g.fillStyle='#f4f0d8';g.fillRect(58,yy,30,5);g.fillRect(302,yy+45,30,5)}
+g.fillStyle='#163343dd';g.fillRect(9,9,175,29);g.fillStyle='#fff';g.font='bold 14px system-ui';g.fillText('📍 '+areas[areaIndex],18,29);
+}
+function draw(){
+background();
+people.forEach(p=>drawPerson(p.x,p.y,p.color));
+if(trip){g.fillStyle='#fff';g.font='bold 13px system-ui';g.fillText('গন্তব্য ➜ '+areas[trip.to],215,52)}
+drawRickshaw(rick.x,rick.y);
+}
+function spawnPassenger(){let x=Math.random()<.5?25:365;people.push({x,y:rand(330,460),color:['#356bc2','#a44e83','#38815c','#d07a32'][Math.floor(Math.random()*4)],phase:'wait'})}
+function updateHud(){$('money').textContent='৳'+money;$('passengers').textContent=done;$('area').textContent=areas[areaIndex]}
+function message(t){$('message').textContent=t}
+function loop(){
+if(!playing)return;frame++;roadOffset+=keys.b?1:3.3;
+if(keys.l)rick.x-=keys.b?2.2:4.1;if(keys.r)rick.x+=keys.b?2.2:4.1;rick.x=Math.max(52,Math.min(296,rick.x));
+if(frame%190===0&&!trip&&people.length<3)spawnPassenger();
+people.forEach(p=>{p.y+=keys.b?0.5:1.3});
+people=people.filter(p=>p.y<675);
+if(!trip){for(let i=0;i<people.length;i++){let p=people[i];if(Math.abs(p.x-rick.x)<65&&Math.abs(p.y-rick.y)<70){people.splice(i,1);let to=(areaIndex+1+Math.floor(Math.random()*4))%areas.length;trip={to,progress:0,from:areaIndex};message('যাত্রী উঠেছে! '+areas[to]+' নিয়ে যাও।');break}}}
+else{trip.progress+=keys.b?0.5:1.1;if(trip.progress>230){areaIndex=trip.to;money+=rand(35,85)|0;done++;trip=null;updateHud();message('যাত্রী গন্তব্যে পৌঁছেছে! ভাড়া পেয়েছো। নতুন যাত্রীর খোঁজ করো।')}}
+if(frame%380===0){areaIndex=(areaIndex+1)%areas.length;updateHud()}
+draw();requestAnimationFrame(loop)
+}
+function start(){playing=true;frame=0;people=[];trip=null;rick.x=174;$('start').textContent='রিকশা চলছে...';message('রাস্তার পাশে অপেক্ষা করা যাত্রীর কাছে যাও।');spawnPassenger();draw();loop()}
+$('start').onclick=()=>{if(!playing)start()};
+function bind(id,key){let el=$(id);el.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true});['pointerup','pointerleave','pointercancel'].forEach(ev=>el.addEventListener(ev,()=>keys[key]=false))}
+bind('left','l');bind('right','r');bind('brake','b');
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft')keys.l=true;if(e.key==='ArrowRight')keys.r=true;if(e.key===' ')keys.b=true});
+addEventListener('keyup',e=>{if(e.key==='ArrowLeft')keys.l=false;if(e.key==='ArrowRight')keys.r=false;if(e.key===' ')keys.b=false});
+updateHud();draw();
+</script></body></html>
